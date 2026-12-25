@@ -48,6 +48,7 @@ pub(crate) fn login_page(error: Option<&str>) -> String {
          <form method=\"post\" action=\"/login\">\n\
          <label>Username <input type=\"text\" name=\"username\" autocomplete=\"username\" required autofocus></label>\n\
          <label>Password <input type=\"password\" name=\"password\" autocomplete=\"current-password\" required></label>\n\
+         <label class=\"check\"><input type=\"checkbox\" name=\"remember\" value=\"1\" checked> Remember me on this device</label>\n\
          <button type=\"submit\">Sign in</button>\n</form>\n</main>\n",
         error_box(error)
     );
@@ -64,6 +65,7 @@ pub(crate) fn setup_page(error: Option<&str>) -> String {
          <label>Username <input type=\"text\" name=\"username\" autocomplete=\"username\" required autofocus></label>\n\
          <label>Password <input type=\"password\" name=\"password\" autocomplete=\"new-password\" minlength=\"8\" required></label>\n\
          <label>Confirm password <input type=\"password\" name=\"confirm\" autocomplete=\"new-password\" minlength=\"8\" required></label>\n\
+         <label class=\"check\"><input type=\"checkbox\" name=\"remember\" value=\"1\" checked> Remember me on this device</label>\n\
          <button type=\"submit\">Create administrator</button>\n</form>\n</main>\n",
         error_box(error)
     );
@@ -244,12 +246,15 @@ mod tests {
         let login = login_page(None);
         assert!(login.contains("action=\"/login\""));
         assert!(login.contains("name=\"password\""));
+        assert!(login.contains("name=\"remember\""));
+        assert!(login.contains("Remember me on this device"));
         let login_err = login_page(Some("<bad>"));
         assert!(login_err.contains("&lt;bad&gt;"));
 
         let setup = setup_page(None);
         assert!(setup.contains("action=\"/setup\""));
         assert!(setup.contains("name=\"confirm\""));
+        assert!(setup.contains("name=\"remember\""));
         assert!(setup_page(Some("oops")).contains("oops"));
     }
 

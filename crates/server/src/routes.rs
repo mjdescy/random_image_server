@@ -22,8 +22,10 @@ use crate::templates::{admin_users_page, login_page, settings_page, setup_page, 
 
 /// Name of the session cookie.
 pub(crate) const SESSION_COOKIE: &str = "ris_session";
-/// Session lifetime in seconds (30 days).
-pub(crate) const SESSION_MAX_AGE_SECS: i64 = 30 * 24 * 60 * 60;
+/// Session lifetime in seconds when "Remember me" is selected (1 year).
+pub(crate) const SESSION_REMEMBER_SECS: i64 = 365 * 24 * 60 * 60;
+/// Session lifetime in seconds when "Remember me" is not selected (1 day).
+pub(crate) const SESSION_UNREMEMBERED_SECS: i64 = 24 * 60 * 60;
 
 /// Build the Axum router for the web application.
 pub fn build_router(state: AppState) -> Router {
@@ -116,10 +118,17 @@ fn html(status: StatusCode, body: String) -> Response {
         .expect("valid HTML response")
 }
 
-fn with_session_cookie(mut response: Response, token: &str) -> Response {
-    let cookie = format!(
-        "{SESSION_COOKIE}={token}; Path=/; HttpOnly; SameSite=Lax; Max-Age={SESSION_MAX_AGE_SECS}"
-    );
+fn with_session_cookie(mut response: Response, token: &str, remember: bool) -> Response {
+    // A remembered session gets a persistent cookie so the browser does not
+    // ask for credentials again after it is closed or restarted. Without it,
+    // the cookie is a browser-session cookie that disappears on close.
+    let cookie = if remember {
+        format!(
+            "{SESSION_COOKIE}={token}; Path=/; HttpOnly; SameSite=Lax; Max-Age={SESSION_REMEMBER_SECS}"
+        )
+    } else {
+        format!("{SESSION_COOKIE}={token}; Path=/; HttpOnly; SameSite=Lax")
+    };
     if let Ok(value) = HeaderValue::from_str(&cookie) {
         response.headers_mut().append(header::SET_COOKIE, value);
     }
@@ -134,14 +143,17 @@ fn clear_session_cookie(mut response: Response) -> Response {
     response
 }
 
-fn start_session(state: &AppState, user: &User) -> Result<Response, AppError> {
+fn start_session(state: &AppState, user: &User, remember: bool) -> Result<Response, AppError> {
     let token = generate_session_token();
     let now = Utc::now().timestamp();
-    state
-        .db
-        .create_session(&token, user.id, now + SESSION_MAX_AGE_SECS)?;
+    let lifetime = if remember {
+        SESSION_REMEMBER_SECS
+    } else {
+        SESSION_UNREMEMBERED_SECS
+    };
+    state.db.create_session(&token, user.id, now + lifetime)?;
     let _ = state.db.cleanup_expired_sessions(now);
-    Ok(with_session_cookie(redirect("/"), &token))
+    Ok(with_session_cookie(redirect("/"), &token, remember))
 }
 
 async fn viewer_get(
@@ -173,6 +185,7 @@ async fn setup_post(State(state): State<AppState>, body: Bytes) -> Result<Respon
     let username = field(&form, "username").unwrap_or("").trim().to_string();
     let password = field(&form, "password").unwrap_or("").to_string();
     let confirm = field(&form, "confirm").unwrap_or("").to_string();
+    let remember = field(&form, "remember").is_some();
 
     let validation = (|| -> Result<(), CoreError> {
         validate_username(&username)?;
@@ -210,7 +223,7 @@ async fn setup_post(State(state): State<AppState>, body: Bytes) -> Result<Respon
     // Images may already have been scanned before any account existed, so
     // create the new administrator's personal order immediately.
     order::regenerate_user_order(&state.db, user.id)?;
-    start_session(&state, &user)
+    start_session(&state, &user, remember)
 }
 
 async fn login_get(
@@ -233,6 +246,7 @@ async fn login_post(State(state): State<AppState>, body: Bytes) -> Result<Respon
     let form = parse_form(&body);
     let username = field(&form, "username").unwrap_or("").trim().to_string();
     let password = field(&form, "password").unwrap_or("").to_string();
+    let remember = field(&form, "remember").is_some();
 
     let Some((user, stored_hash)) = state.db.get_user_auth(&username)? else {
         return Ok(html(
@@ -248,7 +262,7 @@ async fn login_post(State(state): State<AppState>, body: Bytes) -> Result<Respon
             login_page(Some("Invalid username or password.")),
         ));
     }
-    start_session(&state, &user)
+    start_session(&state, &user, remember)
 }
 
 async fn logout_post(
@@ -811,7 +825,51 @@ mod tests {
         )
         .await;
         assert_eq!(response.status(), StatusCode::SEE_OTHER);
+        // Without "Remember me" the cookie is a browser-session cookie.
+        let cookie_header = response
+            .headers()
+            .get(header::SET_COOKIE)
+            .unwrap()
+            .to_str()
+            .unwrap()
+            .to_string();
+        assert!(!cookie_header.contains("Max-Age"));
         let alice_cookie = session_cookie(&response);
+
+        // With "Remember me" the cookie persists for a year and the stored
+        // session is valid long-term.
+        let response = send(
+            &app,
+            request(
+                Method::POST,
+                "/login",
+                None,
+                Some("username=alice&password=alicepass1&remember=1"),
+            ),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::SEE_OTHER);
+        let cookie_header = response
+            .headers()
+            .get(header::SET_COOKIE)
+            .unwrap()
+            .to_str()
+            .unwrap()
+            .to_string();
+        assert!(cookie_header.contains(&format!("Max-Age={SESSION_REMEMBER_SECS}")));
+        let remembered_cookie = session_cookie(&response);
+        let remembered_token = remembered_cookie.split_once('=').unwrap().1;
+        let now = Utc::now().timestamp();
+        assert!(state
+            .db
+            .get_session_user(remembered_token, now + 300 * 24 * 60 * 60)
+            .unwrap()
+            .is_some());
+        assert!(state
+            .db
+            .get_session_user(remembered_token, now + 366 * 24 * 60 * 60)
+            .unwrap()
+            .is_none());
 
         // Non-admin cannot access user management.
         let response = send(
@@ -871,7 +929,11 @@ mod tests {
 
         let response = send(&app, request(Method::GET, "/static/app.js", None, None)).await;
         assert_eq!(response.status(), StatusCode::OK);
-        assert!(body_text(response).await.contains("ArrowRight"));
+        let app_js = body_text(response).await;
+        assert!(app_js.contains("ArrowRight"));
+        assert!(app_js.contains("touchstart"));
+        assert!(app_js.contains("gesturestart"));
+        assert!(app_js.contains("touchDistance"));
 
         let response = send(&app, request(Method::GET, "/static/style.css", None, None)).await;
         assert_eq!(response.status(), StatusCode::OK);

@@ -15,7 +15,10 @@ Caddy (see [HTTPS with Caddy](#https-with-caddy)).
 - Keyboard shortcuts:
   - Next image: `Right Arrow`, `J`, `Page Down`
   - Previous image: `Left Arrow`, `K`, `Page Up`
-- Touch controls: swipe left/right for next/previous, single tap for next.
+- Touch controls: swipe left/right for next/previous, single tap for next,
+  and two-finger pinch-to-zoom (with one-finger panning while zoomed; tap or
+  press `Escape` to reset the zoom). Pinch zoom is handled directly with touch
+  events so it also works on iPhone/iOS Safari.
 - One or more image libraries defined in a JSONC config file. Each library has
   one or more absolute folder paths; each folder is either recursive or
   one-level-only.
@@ -189,8 +192,13 @@ Each library:
 
 - **First visit:** while no administrator exists, visiting `/` redirects to
   `/setup`, where the first user creates the administrator account.
-- **Sign in:** `/login`. Sessions use an HTTP-only, SameSite=Lax cookie valid
-  for 30 days.
+- **Sign in:** `/login`. Sessions use an HTTP-only, SameSite=Lax cookie. The
+  "Remember me on this device" checkbox (selected by default) creates a
+  persistent session cookie valid for one year, so credentials do not need to
+  be entered on every visit. Without it, the session lasts until the browser
+  is closed (up to one day) and the browser may still offer to save the
+  credentials through its password manager. Sessions are stored in SQLite and
+  survive server restarts.
 - **User management:** administrators can create and delete accounts at
   `/admin/users`. The last administrator and the currently signed-in
   administrator cannot be deleted.
