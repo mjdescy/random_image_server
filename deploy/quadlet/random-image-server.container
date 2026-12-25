@@ -1,0 +1,26 @@
+[Unit]
+Description=Random Image Server
+Wants=network-online.target
+After=network-online.target
+
+[Container]
+ContainerName=random-image-server
+Image=localhost/random-image-server:latest
+PublishPort=8080:8080
+Environment=RUST_LOG=info
+# Adjust the host paths below before installing. For a rootless Podman
+# install, replace /srv/random-image-server with a path writable by your user.
+Volume=/srv/random-image-server/config/config.jsonc:/config/config.jsonc:ro,Z
+Volume=/srv/random-image-server/images:/images:ro,Z
+Volume=random-image-server.volume:/data
+# The server itself is HTTP only. Put Caddy or another reverse proxy in
+# front of it for HTTPS.
+# If you push the image to a registry, set AutoUpdate=registry and use
+# Image=registry.example.com/your/image:latest.
+
+[Service]
+Restart=always
+TimeoutStartSec=120
+
+[Install]
+WantedBy=default.target

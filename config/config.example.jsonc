@@ -1,0 +1,31 @@
+{
+  // Address the HTTP server listens on. The server does not speak HTTPS;
+  // put it behind a reverse proxy such as Caddy for HTTPS.
+  "listen": "0.0.0.0:8080",
+
+  // SQLite database used by the server and scanner daemon.
+  "database_path": "/data/random-image-server.db",
+
+  // Local time of day (24-hour HH:MM) when every user's image order is
+  // re-randomized.
+  "daily_shuffle_time": "04:00",
+
+  // Fallback full rescan interval in seconds (in addition to inotify).
+  "rescan_interval_seconds": 3600,
+
+  // Debounce window for filesystem events, in milliseconds.
+  "debounce_milliseconds": 500,
+
+  // One or more image libraries. Each library has one or more folder paths.
+  // Full paths are required. "recursive": true scans sub-folders;
+  // "recursive": false scans only the folder itself.
+  "libraries": [
+    {
+      "name": "photos",
+      "paths": [
+        { "path": "/images/photos", "recursive": true },
+        { "path": "/images/favorites", "recursive": false },
+      ],
+    },
+  ],
+}

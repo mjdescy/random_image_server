@@ -1,0 +1,17 @@
+services:
+  random-image-server:
+    build: .
+    image: random-image-server:latest
+    container_name: random-image-server
+    restart: unless-stopped
+    ports:
+      - "${RIS_PORT:-8080}:8080"
+    environment:
+      RUST_LOG: "${RUST_LOG:-info}"
+    volumes:
+      - ./config/config.jsonc:/config/config.jsonc:ro
+      - ${RIS_IMAGES_DIR:-./images}:/images:ro
+      - ris-data:/data
+
+volumes:
+  ris-data:

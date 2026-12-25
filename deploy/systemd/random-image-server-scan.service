@@ -1,0 +1,12 @@
+[Unit]
+Description=Fallback library scan for Random Image Server
+After=random-image-server.service
+
+[Service]
+Type=oneshot
+# Podman container (default for the provided quadlet):
+ExecStart=/usr/bin/podman exec random-image-server random-image-server scan --config /config/config.jsonc
+# Docker container alternative:
+# ExecStart=/usr/bin/docker exec random-image-server random-image-server scan --config /config/config.jsonc
+# Native install alternative:
+# ExecStart=/usr/local/bin/random-image-server --config /etc/random-image-server/config.jsonc scan

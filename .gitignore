@@ -1,0 +1,14 @@
+# Requirements document is intentionally not part of the repository
+/requirements.md
+
+# Rust build artifacts
+/target
+**/*.rs.bk
+
+# Local runtime state
+/data
+*.db
+*.db-shm
+*.db-wal
+.env
+.DS_Store

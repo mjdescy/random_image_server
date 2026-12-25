@@ -1,0 +1,9 @@
+.git
+.github
+target
+data
+requirements.md
+*.db
+*.db-shm
+*.db-wal
+.env
